@@ -290,6 +290,12 @@ body.nogl{background:radial-gradient(60% 70% at 25% 45%,#16402a,#04131b)}
 .pth img{display:block;width:100%;height:112px;object-fit:cover}
 .pstrip.two{grid-template-columns:1fr 1fr}.pstrip.two .pth img{height:140px}
 .feat[data-ph=fmother] img{object-position:50% 18%}
+#show{position:absolute;inset:0;z-index:15;pointer-events:none!important}
+.sc{position:absolute;border-radius:16px;overflow:hidden;border:2px solid rgba(255,255,255,.85);background:#06140f;box-shadow:0 24px 60px rgba(0,0,0,.6);pointer-events:auto;cursor:zoom-in;transform-origin:50% 50%;will-change:transform}
+.sc img{display:block;width:100%;height:100%;object-fit:cover}
+.sc span{position:absolute;left:0;right:0;bottom:0;padding:22px 12px 7px;font-size:13px;line-height:1.3;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.82));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc span i{color:#cfd8d2}
+.sc-src{transition:opacity .4s}.sc-out{opacity:.18!important}
 .pnote{font-size:12.5px;color:var(--faint);margin-top:6px}
 .readacross{background:rgba(252,221,9,.13);border-color:rgba(252,221,9,.45);font-size:19px}
 </style>
@@ -334,6 +340,7 @@ body.nogl{background:radial-gradient(60% 70% at 25% 45%,#16402a,#04131b)}
   <div class="credit-map">Terrain: Natural Earth II with shaded relief (public domain), colours enhanced. Elevation: ETOPO1 (NOAA) via ETOPO10; relief exaggerated 35× on Ethiopia, 14× elsewhere. Coasts: Natural Earth. Ethiopia boundaries: geoBoundaries, 2016 (ODbL 1.0 / CC BY 4.0). NEAF: IPCC AR6 reference regions (Iturbide et al. 2020; CC BY 4.0).</div>
   <div class="stepsrc" id="stepsrc"></div>
   
+  <div id="show"></div>
   <div id="lb"><div class="lbfig"><div class="lbimg"></div><div class="lbcap"></div></div></div>
   <div class="ov" id="help"><h2>Keys and controls</h2><div class="keys">
 <div><kbd>→</kbd><kbd>Space</kbd> next (clicker: Page Down)</div><div><kbd>←</kbd> previous (clicker: Page Up)</div>
@@ -910,7 +917,46 @@ function go(i){
   col.querySelectorAll('.fl').forEach(f=>requestAnimationFrame(()=>requestAnimationFrame(()=>f.style.width=f.dataset.w+'%')));
   col.querySelectorAll('[data-count]').forEach(countUp);
   if(R3) buildOverlay(st);
+  showcase(i);
 }
+/* auto showcase: photos of a step fly from their slots over the map, hold, then fly back */
+const LAY={1:[[500,470,760,507,-2]],2:[[310,380,540,360,-4],[640,600,540,360,3]],
+ 4:[[285,300,430,287,-4],[690,320,430,287,3],[300,640,430,287,2.5],[700,650,430,287,-3]],
+ 5:[[215,300,340,227,-4],[520,280,340,227,2],[815,310,300,200,-3],[330,610,400,267,2.5],[715,620,400,267,-3]]};
+let SH=null;
+function slotRect(el){const r=(el.querySelector('img')||el).getBoundingClientRect(),S=stageScale(),sl=(innerWidth-1920*S)/2,st=(innerHeight-1080*S)/2;
+  return {x:(r.left-sl)/S,y:(r.top-st)/S,w:r.width/S,h:r.height/S};}
+function scFrom(c,el){const r=slotRect(el),cx=r.x+r.w/2,cy=r.y+r.h/2;return `translate(${cx-c.cx}px,${cy-c.cy}px) scale(${r.w/c.w},${r.h/c.h}) rotate(0deg)`;}
+function showcase(i){
+  if(SH){clearTimeout(SH.t1);clearTimeout(SH.t2);SH.slots.forEach(e=>e.classList.remove('sc-out'));}
+  $('#show').innerHTML='';SH=null;
+  const st=STEPS[i];const slots=[...$('#col').querySelectorAll('.feat,.pth')];
+  const items=slots.map(e=>{if(e.classList.contains('feat'))return {p:PH[e.dataset.ph],list:null};
+    const set=e.closest('.pstrip').dataset.set;return {p:PH[SETS[set][+e.dataset.k]],set};});
+  const n=slots.length,lay=LAY[n];if(!n||!lay)return;
+  const me={slots,cards:[],t1:0,t2:0,done:false};SH=me;
+  me.t1=setTimeout(()=>{if(SH!==me)return;
+    slots.forEach((el,k)=>{const [cx,cy,w,h,rot]=lay[k],c={cx,cy,w,h},d=document.createElement('div');
+      d.className='sc';d.style.cssText=`left:${cx-w/2}px;top:${cy-h/2}px;width:${w}px;height:${h}px;z-index:${k+1};transition:none;transform:${scFrom(c,el)};opacity:0`;
+      const p=items[k].p;d.innerHTML=`<img src="${p.src}" alt=""><span>${p.title} · <i>${p.credit}</i></span>`;
+      d.onclick=ev=>{ev.stopPropagation();scHome(me,true);const L=items[k].set?SETS[items[k].set].map(x=>PH[x]):null;
+        const els=items[k].set?slots.filter(s=>s.closest('.pstrip')===el.closest('.pstrip')):null;
+        setTimeout(()=>openPhoto(p,el,L,els),80);};
+      $('#show').appendChild(d);me.cards.push({d,c,el,rot});el.classList.add('sc-src');
+      void d.offsetWidth;const dl=.12*k;
+      d.style.transition=`transform .9s cubic-bezier(.2,.85,.25,1) ${dl}s,opacity .45s ${dl}s`;
+      d.style.transform=`rotate(${rot}deg)`;d.style.opacity='1';setTimeout(()=>el.classList.add('sc-out'),dl*1000+150);});
+    me.t2=setTimeout(()=>scHome(me),(n===1?4200:6200)+n*120);
+  },1500);
+}
+function scHome(me,fast){if(!me||me.done)return;me.done=true;clearTimeout(me.t1);clearTimeout(me.t2);
+  me.cards.forEach(({d,c,el},k)=>{const dl=fast?0:.08*(me.cards.length-1-k);
+    if(!el.isConnected){d.remove();return;}
+    d.style.transition=`transform ${fast?.45:.8}s cubic-bezier(.5,0,.25,1) ${dl}s,opacity .35s ${dl+(fast?.2:.5)}s`;
+    d.style.transform=scFrom(c,el);d.style.opacity='0';
+    setTimeout(()=>el.classList.remove('sc-out'),(dl+(fast?.3:.6))*1000);
+    setTimeout(()=>d.remove(),(dl+1)*1000);});}
+window.addEventListener('pointerdown',e=>{if(SH&&!SH.done&&SH.cards.length&&!e.target.closest('.sc'))scHome(SH,true);},true);
 function eqShow(){const st=STEPS[cur];const on=eqOn&&!!(st&&st.eq);$('#eq').classList.toggle('show',on);$('#rail').classList.toggle('off',on);}
 function countUp(el){const to=+el.dataset.count,dec=+el.dataset.dec,t0=performance.now(),D=1400;
   if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
